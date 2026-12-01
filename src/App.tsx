@@ -9,12 +9,11 @@ import { HelpView } from './components/HelpView';
 import { FeedbackSheet, useFeedbackReplies } from './components/FeedbackSheet';
 import { MoneyView } from './components/MoneyView';
 import { MoreView } from './components/MoreView';
-import { PantryView } from './components/PantryView';
 import { PlansView } from './components/PlansView';
 import { QuickAdd } from './components/QuickAdd';
 import { UpkeepView } from './components/UpkeepView';
 import { SetupWizard } from './components/SetupWizard';
-import { ShoppingView } from './components/ShoppingView';
+import { MealsView } from './components/MealsView';
 import { TodayView } from './components/TodayView';
 import { TodosView } from './components/TodosView';
 import { HabitsView } from './components/HabitsView';
@@ -174,14 +173,14 @@ function JoinOrCreate({ backend, onCreate, onJoined }: { backend: Backend; onCre
 }
 
 type Tab = 'today' | 'food' | 'home' | 'plans' | 'money' | 'todos' | 'habits' | 'more' | 'homie';
-type FoodPage = 'shopping' | 'pantry' | 'dishes';
+type FoodPage = 'meals' | 'dishes';
 type HomePage = 'upkeep' | 'routine' | 'help' | 'docs';
-const FOOD: FoodPage[] = ['shopping', 'pantry', 'dishes'];
+const FOOD: FoodPage[] = ['meals', 'dishes'];
 const HOME: HomePage[] = ['upkeep', 'routine', 'help', 'docs'];
 
 // Old links (#kitchen, #upkeep...) still land on the right screen.
 function fromHash(h: string): { tab: Tab; food?: FoodPage; home?: HomePage } {
-  if (h === 'kitchen') return { tab: 'food', food: 'pantry' };
+  if (['kitchen', 'shopping', 'pantry'].includes(h)) return { tab: 'food', food: 'meals' };
   if (FOOD.includes(h as FoodPage)) return { tab: 'food', food: h as FoodPage };
   if (HOME.includes(h as HomePage)) return { tab: 'home', home: h as HomePage };
   if (['today', 'food', 'home', 'plans', 'money', 'todos', 'habits', 'more', 'homie'].includes(h)) return { tab: h as Tab };
@@ -195,7 +194,7 @@ function Shell() {
   const settings = store.data.household.settings;
   // A tab that was switched off in Settings falls back to Today.
   const tab: Tab = tabState === 'today' || tabState === 'more' || tabState === 'homie' || moduleOn(settings, tabState) ? tabState : 'today';
-  const [food, setFood] = useState<FoodPage>(start.food ?? 'shopping');
+  const [food, setFood] = useState<FoodPage>(start.food ?? 'meals');
   const [home, setHome] = useState<HomePage>(start.home ?? 'upkeep');
   const [feedback, setFeedback] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -235,13 +234,12 @@ function Shell() {
   };
 
   const today = localDate();
-  const needed = store.data.shopping.filter((s) => s.status === 'needed').length;
   const dueUpkeep = store.data.upkeep.filter((t) => upkeepStatus(t, today) === 'overdue').length;
   const openDue = store.data.todos.filter((t) => !t.done && t.dueDate && t.dueDate <= today).length;
   const habitsLeft = habitsOn(store.data.habits, store.data.habitLogs, today).filter((h) => !h.done).length;
   const allTabs: { id: Tab; label: string; icon: typeof Settings; badge?: number; badgeCls?: string }[] = [
     { id: 'today', label: 'Today', icon: CalendarCheck },
-    { id: 'food', label: 'Kitchen', icon: ChefHat, badge: needed },
+    { id: 'food', label: 'Meals', icon: ChefHat },
     { id: 'home', label: 'Home', icon: House, badge: dueUpkeep, badgeCls: 'bg-rose-500' },
     { id: 'todos', label: 'To-do', icon: ListChecks, badge: openDue, badgeCls: 'bg-rose-500' },
     { id: 'habits', label: 'Habits', icon: Target, badge: habitsLeft, badgeCls: 'bg-teal-600' },
@@ -274,9 +272,8 @@ function Shell() {
         {tab === 'today' && <TodayView onGo={go} actions={actions} />}
         {tab === 'food' && (
           <>
-            <SubTabs value={food} onChange={setFood} options={[{ value: 'shopping', label: needed ? `Shopping · ${needed}` : 'Shopping' }, { value: 'pantry', label: 'Pantry' }, { value: 'dishes', label: 'Dishes' }]} />
-            {food === 'shopping' && <ShoppingView />}
-            {food === 'pantry' && <PantryView />}
+            <SubTabs value={food} onChange={setFood} options={[{ value: 'meals', label: 'Meals' }, { value: 'dishes', label: 'Dishes' }]} />
+            {food === 'meals' && <MealsView />}
             {food === 'dishes' && <DishesView />}
           </>
         )}

@@ -8,11 +8,11 @@ import { runTool, trainingView, TOOLS, type HomieContext, type Notify, type Rpc 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 export const MCP_INSTRUCTIONS = `HomeManager is this person's household app, and these tools are their personal assistant "Homie".
-Call get_overview at the start of a conversation (and before planning or filing anything time-based): it gives their local time, routine, settings (name, tone, goals in "about"), reminders, things to remember, busy days, and the shared home data (habits, to-dos, bills, plans, shopping).
+Call get_overview at the start of a conversation (and before planning or filing anything time-based): it gives their local time, routine, settings (name, tone, goals in "about"), reminders, things to remember, busy days, and the shared home data (habits, to-dos, bills, plans).
 - Speak in the tone in settings.tone: gentle, firm (direct, holds them to commitments) or drill (blunt, never insulting). Keep replies short; they are often on the move.
 - Anything with a time: add_reminder, with LOCAL time YYYY-MM-DDTHH:MM worked out from overview.now. The app sends it as a phone notification.
 - Lasting facts about their life: remember (check the overview first to avoid duplicates). Ideas and journal: save_note. Heavy work days: mark_busy, without work details.
-- Household: add_todo, add_shopping, log_expense (rupees), log_habit (habit id from the overview).
+- Household: add_todo, log_expense (rupees), log_habit (habit id from the overview).
 - Routine changes (wake time, office days, tone, briefs, nudges): update_settings. Interests the daily scout watches: update_interests.
 - More data on request: lookup (plans with checklists, to-dos, upkeep, bills, documents, habit history, their expenses, everything saved before). Trips and events: add_plan, add_plan_tasks, tick_plan_tasks. Done to-dos: complete_todo.
 - Training (gym + knee rehab toward their goal date): overview.training.today is today's session. log_workout when they train (ask how the knee felt, 0-10); set_training to start or change the plan. Push them in their tone, but knee pain wins: never push through pain, 6+ means rest and their physio.
@@ -22,7 +22,7 @@ Call get_overview at the start of a conversation (and before planning or filing 
 
 const OVERVIEW_TOOL = {
   name: 'get_overview',
-  description: "Their local time, routine and settings, today's training session, open reminders, facts, notes, busy days, and the home's habits, to-dos, bills due, plans and shopping list. Call this first.",
+  description: "Their local time, routine and settings, today's training session, open reminders, facts, notes, busy days, and the home's habits, to-dos, bills due and plans. Call this first.",
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
 };
 

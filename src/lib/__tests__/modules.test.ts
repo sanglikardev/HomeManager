@@ -39,15 +39,15 @@ describe('modules', () => {
 
 import { setupSteps, tourSlides } from '../modules';
 describe('onboarding', () => {
-  it('skips kitchen questions when Kitchen is off', () => {
-    expect(setupSteps({})).toEqual(['home', 'modules', 'dishes', 'pantry']);
+  it('skips the dishes question when Meals is off', () => {
+    expect(setupSteps({})).toEqual(['home', 'modules', 'dishes']);
     expect(setupSteps({ disabledModules: ['food'] })).toEqual(['home', 'modules']);
   });
   it('tour only covers tabs that are on', () => {
     const all = tourSlides({}).map((s) => s.title);
-    expect(all).toContain('Kitchen');
+    expect(all).toContain('Meals');
     const some = tourSlides({ disabledModules: ['food', 'money'] }).map((s) => s.title);
-    expect(some).not.toContain('Kitchen');
+    expect(some).not.toContain('Meals');
     expect(some).not.toContain('Money');
     expect(all).toContain('Habits');
     expect(tourSlides({ disabledModules: ['habits'] }).map((s) => s.title)).not.toContain('Habits');

@@ -172,7 +172,7 @@ export function HomieView({ onBack }: { onBack: () => void }) {
             </p>
             <p className="mt-1 text-lg font-semibold">Talk to me like a friend. I'll file what matters.</p>
             <p className="mt-1 text-sm text-teal-50">
-              Reminders, things to remember, ideas, busy days, expenses, shopping and habits. Your notes are private to you. Start by telling me about your goals, or check your routine in settings.
+              Reminders, things to remember, ideas, busy days, expenses and habits. Your notes are private to you. Start by telling me about your goals, or check your routine in settings.
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {STARTERS.map((s) => (
@@ -606,7 +606,7 @@ function ConnectClaude({ hasKey }: { hasKey: boolean }) {
   return (
     <section className="mb-4 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200">
       <h3 className="font-semibold">Connect the Claude app</h3>
-      <p className="mt-1 text-sm text-stone-600">Lets Claude read and save your reminders, notes, habits, to-dos, shopping and expenses. Works in chats and voice mode, on your Claude plan.</p>
+      <p className="mt-1 text-sm text-stone-600">Lets Claude read and save your reminders, notes, habits, to-dos and expenses. Works in chats and voice mode, on your Claude plan.</p>
       {!key ? (
         <button
           onClick={async () => {

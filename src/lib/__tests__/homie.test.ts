@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanSettingsPatch, friendlyWhen, homieSettings, localToday, localToUtc, sortItems, utcToLocal, type HomieItem } from '../homie';
-import { contextBlock, historyMessages, runTool, type HomieContext } from '../../../worker/homie';
+import { contextBlock, historyMessages, runTool, TOOLS, type HomieContext } from '../../../worker/homie';
 
 const IST = 330;
 
@@ -93,15 +93,14 @@ describe('homie tools', () => {
     await runTool('forget', { id: '11111111-1111-1111-1111-111111111111' }, ctx(), 'tok', rpc);
     expect(calls[0].args.p_item).toEqual({ id: '11111111-1111-1111-1111-111111111111', forgotten: true });
   });
-  it('logs a count habit, an expense and shopping through hm_upsert', async () => {
+  it('logs a count habit and an expense through hm_upsert; shopping is gone', async () => {
     const { calls, rpc } = fakeRpc();
     await runTool('log_habit', { habit_id: '22222222-2222-2222-2222-222222222222', amount: 2, note: null }, ctx(), 'tok', rpc);
     await runTool('log_expense', { amount: 400, category: 'Transport & fuel', note: 'Petrol', date: null }, ctx(), 'tok', rpc);
-    await runTool('add_shopping', { items: ['Eggs', ' ', 'Milk'] }, ctx(), 'tok', rpc);
-    expect(calls.map((c) => c.args.p_table)).toEqual(['hm_habit_logs', 'hm_expenses', 'hm_shopping']);
+    expect(calls.map((c) => c.args.p_table)).toEqual(['hm_habit_logs', 'hm_expenses']);
+    expect(TOOLS.map((t) => ('name' in t ? t.name : ''))).not.toContain('add_shopping');
     expect((calls[0].args.p_rows as { amount: number }[])[0].amount).toBe(2);
     expect((calls[1].args.p_rows as { paid_by: string; category: string }[])[0]).toMatchObject({ paid_by: 'dev', category: 'Transport & fuel' });
-    expect((calls[2].args.p_rows as { name: string }[]).map((r) => r.name)).toEqual(['Eggs', 'Milk']);
   });
   it('rejects a habit that is not in the home', async () => {
     const { rpc } = fakeRpc();

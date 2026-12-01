@@ -76,7 +76,7 @@ export function MoreView({ onBack, onTour }: { onBack?: () => void; onTour?: () 
         </section>
       ) : (
         <section className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-          <b>This device only.</b> Data is saved in this browser. Once the app is connected to the database, the whole family shares one pantry.
+          <b>This device only.</b> Data is saved in this browser. Once the app is connected to the database, the whole family shares one home.
         </section>
       )}
       </Group>
@@ -202,7 +202,7 @@ function NotificationsCard() {
         <p className="text-sm text-stone-600">This browser can't show notifications. Try Chrome on Android, or the app added to the Home Screen on iPhone.</p>
       ) : (
         <>
-          <p className="mb-3 text-sm text-stone-600">One summary a morning on this phone: bills and upkeep due, documents expiring, help on leave, things to buy. Nothing if the day is clear.</p>
+          <p className="mb-3 text-sm text-stone-600">One summary a morning on this phone: bills and upkeep due, documents expiring, help on leave. Nothing if the day is clear.</p>
           <Toggle
             on={!!state?.on}
             label={state?.on ? 'On for this phone' : 'Off on this phone'}

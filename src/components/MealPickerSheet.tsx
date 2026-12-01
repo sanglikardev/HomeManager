@@ -101,7 +101,7 @@ export function MealPickerSheet({ slot, date, onClose }: { slot: Slot; date: str
             ))}
             {!dishes.length && (
               <button onClick={addTyped} className="w-full rounded-xl px-3 py-2.5 text-left text-sm text-teal-700">
-                No dish called that. Add "{q.trim()}" as typed (the pantry is not updated).
+                No dish called that. Add "{q.trim()}" as typed.
               </button>
             )}
           </div>
@@ -150,7 +150,6 @@ export function MealPickerSheet({ slot, date, onClose }: { slot: Slot; date: str
           onChange={(e) => setText(e.target.value)}
         />
       )}
-      {mode !== 'dish' && <p className="mt-3 text-sm text-stone-500">The pantry is not changed for this meal.</p>}
     </Sheet>
   );
 }

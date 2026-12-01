@@ -8,15 +8,18 @@ them in a private handover note. Never commit keys, tokens or passwords.
 A phone-first household app (PWA) for one family:
 
 Today plus optional tabs (each can be switched off in Settings > Tabs) and a "+" button (bottom right) that adds anything: expense, shopping item,
-upkeep task, plan, document, help day off, bug/idea.
+upkeep task, plan, document, help day off, bug/idea ("Meal" jumps to Meals).
 
-- **Today**: a one-screen briefing. Status chips (bills due, budget, to buy, help off,
+- **Today**: a one-screen briefing. Status chips (bills due, budget, help off,
   next plan), the next meal by time of day (top pick, "Other ideas", later meals folded),
   habits, and one "To do" list (routine, bills, upkeep, documents
   expiring, plan tasks). Away mode during trips. The pantry "Quick check" question was
   removed from Today at the owner's request (`src/lib/questions.ts` is kept but unused).
-- **Food**: Shopping (list first; shelf tabs; WhatsApp/copy icons) | Pantry (opens on
-  "Low or use soon", categories folded under All) | Dishes.
+- **Meals** (module id `food`): Meals (pick breakfast/lunch/dinner, 3 ideas from `suggest`, "Choose" logs it,
+  "Not these?" opens the whole menu in `MealPickerSheet`) | Dishes. A chosen dish rests for `REST_DAYS` (2) days
+  (`restingDishes`). Shopping list and pantry were removed at the owner's request (2026-12-01): their screens are
+  gone, the list no longer fills itself (`SHOPPING_SYNC = false` in store.tsx), Homie has no add_shopping, and the
+  morning summary / Homie context no longer mention it (0032). `hm_items` / `hm_shopping` rows are kept.
 - **Home**: Upkeep (priority list, "when was it last done?" prompts) | Routine (weekly
   chores) | Help (household staff: mark only days off / half days; salary = salary minus
   unpaid leave beyond free days minus advances; paying logs a Money expense) |

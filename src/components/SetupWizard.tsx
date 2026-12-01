@@ -5,9 +5,9 @@ import { SEED_DISHES } from '../data/seedDishes';
 import { inviteCode, uid } from '../lib/id';
 import { MODULES, moduleOn, setupSteps, toggled, type SetupStep } from '../lib/modules';
 import { allowedByDiet } from '../lib/suggest';
-import { CATEGORIES, DEFAULT_SETTINGS, NONVEG_TAGS, type AppData, type Dish, type HouseholdSettings } from '../types';
+import { DEFAULT_SETTINGS, NONVEG_TAGS, type AppData, type Dish, type HouseholdSettings } from '../types';
 import { HouseholdForm } from './HouseholdForm';
-import { Field, inputCls, LevelPicker, PrimaryButton, Toggle } from './ui';
+import { Field, inputCls, PrimaryButton, Toggle } from './ui';
 
 type Step = SetupStep;
 
@@ -18,7 +18,6 @@ export function SetupWizard({ onDone, busy }: { onDone: (data: AppData) => void;
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(SEED_DISHES.filter((d) => d.common).map((d) => d.name)));
   const [items] = useState(() => seedItems());
   const steps = setupSteps(settings);
-  const [levels, setLevels] = useState<Record<string, number>>({});
 
   // Dishes the diet allows, shaped like real dishes so the diet check is shared.
   const dietDishes = useMemo(
@@ -35,11 +34,8 @@ export function SetupWizard({ onDone, busy }: { onDone: (data: AppData) => void;
   }, [items, settings.diet]);
 
   const finish = () => {
-    const now = new Date().toISOString();
     const allowedNames = new Set(dietDishes.map((d) => d.name));
-    const finalItems = pantryItems.map((i) =>
-      i.id in levels ? { ...i, level: levels[i.id], levelAt: now, confirmedAt: now, purchasedAt: levels[i.id] > 0 ? now : null } : i,
-    );
+    const finalItems = pantryItems;
     const active = new Set([...chosen].filter((n) => allowedNames.has(n)));
     const dishes = seedDishes(finalItems, active).filter((d) => !d.tags.some((t) => NONVEG_TAGS.includes(t)) || settings.diet === 'nonveg');
     onDone({
@@ -154,42 +150,13 @@ export function SetupWizard({ onDone, busy }: { onDone: (data: AppData) => void;
             );
           })}
           <BottomBar>
-            <PrimaryButton className="w-full" onClick={() => setStep('pantry')}>
-              Next: what's in the kitchen ({[...chosen].filter((n) => dietDishes.some((d) => d.name === n)).length} dishes)
+            <PrimaryButton className="w-full" onClick={finish} disabled={busy}>
+              {busy ? 'Setting up…' : `Finish (${[...chosen].filter((n) => dietDishes.some((d) => d.name === n)).length} dishes)`}
             </PrimaryButton>
           </BottomBar>
         </>
       )}
 
-      {step === 'pantry' && (
-        <>
-          {header("What's in the kitchen right now?", 'A rough guess is fine. Tap Out for anything you do not keep. Skip anything you are unsure of and I will ask about it later.', 'dishes')}
-          {CATEGORIES.map((c) => {
-            const list = pantryItems.filter((i) => i.category === c);
-            if (!list.length) return null;
-            return (
-              <section key={c} className="mb-5">
-                <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">{c}</h2>
-                <div className="divide-y divide-stone-100 rounded-2xl bg-white ring-1 ring-stone-200">
-                  {list.map((i) => (
-                    <div key={i.id} className="px-3 py-2.5">
-                      <p className="mb-1.5 text-sm font-medium text-stone-800">
-                        {i.name} <span className="font-normal text-stone-400">· {i.packLabel}</span>
-                      </p>
-                      <LevelPicker size="sm" value={levels[i.id] ?? null} onPick={(v) => setLevels((l) => ({ ...l, [i.id]: v }))} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-          <BottomBar>
-            <PrimaryButton className="w-full" onClick={finish} disabled={busy}>
-              {busy ? 'Setting up…' : `Finish (${Object.keys(levels).length} of ${pantryItems.length} answered)`}
-            </PrimaryButton>
-          </BottomBar>
-        </>
-      )}
     </div>
   );
 }

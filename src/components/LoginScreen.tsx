@@ -28,7 +28,7 @@ export function LoginScreen() {
         <Home size={28} />
       </div>
       <h1 className="text-3xl font-bold text-stone-900">HomeManager</h1>
-      <p className="mb-8 mt-1 text-stone-600">Meals, pantry and groceries, off your mind.</p>
+      <p className="mb-8 mt-1 text-stone-600">Meals, money and the home, off your mind.</p>
 
       <form
         onSubmit={(e) => {

@@ -16,7 +16,7 @@ import { useToast } from './toast';
 import { RenewSheet } from './UpkeepSheet';
 import { STATUS_STYLE } from './UpkeepView';
 
-export type Dest = 'todos' | 'habits' | 'shopping' | 'pantry' | 'dishes' | 'upkeep' | 'routine' | 'help' | 'docs' | 'plans' | 'money' | 'homie';
+export type Dest = 'todos' | 'habits' | 'meals' | 'dishes' | 'upkeep' | 'routine' | 'help' | 'docs' | 'plans' | 'money' | 'homie';
 export type Go = (to: Dest) => void;
 
 const SHOWN = 6;
@@ -212,7 +212,7 @@ export function AwayCard({ date }: { date: string }) {
       </p>
       <h3 className="mt-1 text-xl font-semibold">{trip.title}</h3>
       <p className="mt-0.5 text-sm text-sky-100">
-        {dateRange(trip)}. Meal suggestions and fresh-food reorders are paused until you're back.
+        {dateRange(trip)}. Meal suggestions are paused until you're back.
       </p>
       {trip.startDate <= today && (
         <button

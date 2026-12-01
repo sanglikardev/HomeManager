@@ -3,7 +3,7 @@ import type { HouseholdSettings } from '../types';
 // Tabs a home can switch off. Today and Settings are always there.
 export type ModuleId = 'food' | 'home' | 'plans' | 'money' | 'todos' | 'habits';
 export const MODULES: { id: ModuleId; label: string; hint: string }[] = [
-  { id: 'food', label: 'Kitchen', hint: 'Shopping list, pantry, dishes' },
+  { id: 'food', label: 'Meals', hint: 'Three ideas for each meal, and your dishes' },
   { id: 'home', label: 'Home', hint: 'Upkeep, routine, help, documents' },
   { id: 'plans', label: 'Plans', hint: 'Plans, trips and the calendar' },
   { id: 'money', label: 'Money', hint: 'Expenses, bills and budget' },
@@ -14,7 +14,7 @@ export const MODULES: { id: ModuleId; label: string; hint: string }[] = [
 // Blocks on the Today screen, in their default order.
 export type CardId = 'status' | 'meals' | 'todo' | 'habits';
 export const TODAY_CARDS: { id: CardId; label: string; hint: string }[] = [
-  { id: 'status', label: 'Status chips', hint: 'Bills due, budget, to buy, help off, next plan' },
+  { id: 'status', label: 'Status chips', hint: 'Bills due, budget, help off, next plan' },
   { id: 'meals', label: 'Meals', hint: 'What to cook next' },
   { id: 'todo', label: 'To do', hint: 'Routine, bills, upkeep, documents, plan tasks' },
   { id: 'habits', label: 'Habits', hint: "Today's habits with one-tap logging" },
@@ -52,9 +52,9 @@ export function toggled<T>(list: T[] | undefined, value: T): T[] {
 }
 
 // Steps of the first-time setup. The kitchen questions only make sense when Kitchen is on.
-export type SetupStep = 'home' | 'modules' | 'dishes' | 'pantry';
+export type SetupStep = 'home' | 'modules' | 'dishes';
 export function setupSteps(settings: Pick<HouseholdSettings, 'disabledModules'>): SetupStep[] {
-  return moduleOn(settings, 'food') ? ['home', 'modules', 'dishes', 'pantry'] : ['home', 'modules'];
+  return moduleOn(settings, 'food') ? ['home', 'modules', 'dishes'] : ['home', 'modules'];
 }
 
 // The welcome tour: one slide per idea, only for the tabs this home uses.
@@ -66,11 +66,11 @@ export function tourSlides(settings: Layout): TourSlide[] {
   const slides: TourSlide[] = [
     { title: 'Today is your home base', text: 'One screen with what needs you right now: bills due, what to cook next, and your to-do list. Open it each morning.' },
   ];
-  if (moduleOn(settings, 'food')) slides.push({ title: 'Kitchen', text: 'Keep a shopping list you can send on WhatsApp, track what is in your pantry, and get meal ideas from the dishes you cook.' });
+  if (moduleOn(settings, 'food')) slides.push({ title: 'Meals', text: 'Three ideas for breakfast, lunch and dinner from the dishes you cook. Pick one, or choose from the whole menu. A dish you pick rests for a couple of days.' });
   if (moduleOn(settings, 'home')) slides.push({ title: 'Home', text: 'Upkeep reminders, a weekly routine, household help with salary and days off, and documents like warranties and IDs.' });
   if (moduleOn(settings, 'money')) slides.push({ title: 'Money', text: 'See what you spent this month, set a budget, and never miss a recurring bill.' });
   if (moduleOn(settings, 'habits')) slides.push({ title: 'Habits', text: 'Drink water, read, work out: log with one tap from Today, keep a streak, add notes like a new personal best, and get a reminder on your phone.' });
   if (moduleOn(settings, 'plans') || moduleOn(settings, 'todos')) slides.push({ title: 'Plans and to-dos', text: 'Plans, trips and tasks with due dates all show up on one calendar.' });
-  slides.push({ title: 'The + button adds anything', text: 'Tap + at the bottom right to add an expense, shopping item, task, plan or document. Settings (the gear on Today) lets you change tabs any time, and you can replay this tour there.' });
+  slides.push({ title: 'The + button adds anything', text: 'Tap + at the bottom right to add an expense, a meal, a task, plan or document. Settings (the gear on Today) lets you change tabs any time, and you can replay this tour there.' });
   return slides;
 }

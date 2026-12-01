@@ -4,7 +4,7 @@ import { parseIngredients, seedDishes, seedItems } from '../../data/seed';
 import { DEFAULT_SETTINGS, type HouseholdSettings, type Item, type MealLog } from '../../types';
 import { effectiveLevel, levelName, needsReorder, setLevel, syncShoppingList } from '../pantry';
 import { pickQuestions } from '../questions';
-import { suggest } from '../suggest';
+import { REST_DAYS, restingDishes, suggest } from '../suggest';
 
 const NOW = new Date('2026-10-20T08:00:00');
 const settings: HouseholdSettings = { ...DEFAULT_SETTINGS, diet: 'nonveg', setupDone: true };
@@ -57,33 +57,37 @@ describe('pantry', () => {
 });
 
 describe('suggestions', () => {
-  it('prefers dishes that can be made and skips what was just eaten', () => {
-    const items = stocked();
-    const dishes = seedDishes(items, new Set(SEED_DISHES.map((d) => d.name)));
-    const paneer = items.find((i) => i.name === 'Paneer')!;
-    paneer.level = 0;
-    const meals: MealLog[] = [];
-    const first = suggest({ dishes, items, meals, settings, date: '2026-10-20', slot: 'lunch', now: NOW, count: 10 });
-    expect(first.length).toBe(10);
-    expect(first.every((s) => s.missing.length === 0)).toBe(true);
-    const top = first[0].dish;
-    meals.push({ id: 'm', date: '2026-10-19', slot: 'dinner', kind: 'cooked', dishId: top.id, label: top.name, servings: 3, qty: '', createdAt: NOW.toISOString() });
-    const next = suggest({ dishes, items, meals, settings, date: '2026-10-20', slot: 'lunch', now: NOW });
-    expect(next.map((s) => s.dish.id)).not.toContain(top.id);
+  const meal = (dishId: string, date: string, name = ''): MealLog => ({ id: `m-${dishId}-${date}`, date, slot: 'lunch', kind: 'cooked', dishId, label: name, servings: 3, qty: '', createdAt: NOW.toISOString() });
+  const dishes = () => seedDishes(stocked(), new Set(SEED_DISHES.map((d) => d.name)));
+
+  it('gives three ideas and ignores what is in the pantry', () => {
+    const empty = stocked(0);
+    const list = seedDishes(empty, new Set(SEED_DISHES.map((d) => d.name)));
+    expect(suggest({ dishes: list, meals: [], settings, date: '2026-10-20', slot: 'lunch' }).length).toBe(3);
+  });
+  it(`rests a chosen dish for ${REST_DAYS} days, then offers it again`, () => {
+    const all = dishes();
+    const top = suggest({ dishes: all, meals: [], settings, date: '2026-10-20', slot: 'lunch', count: 500 });
+    const id = top[0].dish.id;
+    const meals = [meal(id, '2026-10-20')];
+    const ids = (date: string) => suggest({ dishes: all, meals, settings, date, slot: 'lunch', count: 500 }).map((s) => s.dish.id);
+    expect(ids('2026-10-20')).not.toContain(id); // same day
+    expect(ids('2026-10-21')).not.toContain(id);
+    expect(ids('2026-10-22')).not.toContain(id);
+    expect(ids('2026-10-23')).toContain(id);
+  });
+  it('a dish planned for tomorrow is not offered today either', () => {
+    expect(restingDishes([meal('x', '2026-10-21')], '2026-10-20').has('x')).toBe(false);
+    expect(restingDishes([meal('x', '2026-10-19')], '2026-10-20').has('x')).toBe(true);
+  });
+  it('returns nothing when every dish is resting', () => {
+    const all = dishes().filter((d) => d.slots.includes('lunch')).slice(0, 4);
+    const meals = all.map((d) => meal(d.id, '2026-10-19'));
+    expect(suggest({ dishes: all, meals, settings, date: '2026-10-20', slot: 'lunch' })).toEqual([]);
   });
   it('respects a veg diet', () => {
-    const items = stocked();
-    const dishes = seedDishes(items, new Set(SEED_DISHES.map((d) => d.name)));
-    const out = suggest({ dishes, items, meals: [], settings: { ...settings, diet: 'veg' }, date: '2026-10-20', slot: 'dinner', now: NOW, count: 50 });
+    const out = suggest({ dishes: dishes(), meals: [], settings: { ...settings, diet: 'veg' }, date: '2026-10-20', slot: 'dinner', count: 50 });
     expect(out.some((s) => s.dish.tags.some((t) => ['egg', 'chicken', 'fish', 'mutton'].includes(t)))).toBe(false);
-  });
-  it('pushes ingredients that are about to spoil', () => {
-    const items = stocked();
-    const spinach = items.find((i) => i.name === 'Spinach')!;
-    spinach.purchasedAt = new Date('2026-10-18T08:00:00').toISOString();
-    const dishes = seedDishes(items, new Set(SEED_DISHES.map((d) => d.name)));
-    const out = suggest({ dishes, items, meals: [], settings, date: '2026-10-20', slot: 'lunch', now: NOW });
-    expect(out[0].usesSoon.map((i) => i.name)).toContain('Spinach');
   });
 });
 

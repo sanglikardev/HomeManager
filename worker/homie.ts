@@ -1,6 +1,6 @@
 // Homie, the personal assistant: one chat turn with Claude, plus the tools it uses to
 // file what you say (reminders, facts, notes, busy days, and household to-dos,
-// shopping, expenses and habit logs). Runs in the Worker with the caller's session
+// expenses and habit logs). Runs in the Worker with the caller's session
 // token, so every write goes through the same token-checked database functions as the app.
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -32,7 +32,7 @@ export interface HomieContext {
 // ---------- prompt ----------
 
 // Kept identical across requests so it can be cached; everything that changes goes in the context block.
-export const SYSTEM = `You are the personal assistant inside HomeManager, a phone app. Your name and tone are in the settings below. You talk with one person, the owner of this account. Your own notes (facts, notes, reminders, busy days) are private to them. The "home" data (habits, to-dos, shopping, bills, plans) is shared with their family.
+export const SYSTEM = `You are the personal assistant inside HomeManager, a phone app. Your name and tone are in the settings below. You talk with one person, the owner of this account. Your own notes (facts, notes, reminders, busy days) are private to them. The "home" data (habits, to-dos, bills, plans) is shared with their family.
 
 How to reply
 - Replies are read on a phone, often in traffic, or spoken aloud by Siri. Keep them short: one to three sentences unless they ask for more. Plain text. Short "- " lines are fine for lists. No headings, tables or emoji strings.
@@ -45,7 +45,7 @@ Filing what they tell you (use the tools)
 - Lasting facts about their life (people, birthdays, preferences, goals, health, sizes, routines): remember. Check the known facts first and don't save duplicates; if a fact changed, forget the old one and remember the new one.
 - Ideas, thoughts, journal entries, things to think about: save_note.
 - A day that will be heavy or busy at work: mark_busy. They don't want work details stored: save only that the day is busy and roughly why ("release day, late"), nothing confidential.
-- Household tasks without a precise time: add_todo. Groceries: add_shopping. Money they spent: log_expense. A habit they did (match the habit by name in home.habits and use its id): log_habit.
+- Household tasks without a precise time: add_todo. Money they spent: log_expense. A habit they did (match the habit by name in home.habits and use its id): log_habit.
 - Changes to their routine or your settings (wake time, office days, tone, briefs): update_settings.
 - Don't file small talk. One message can need several tools. After filing, confirm briefly what you saved.
 
@@ -118,12 +118,6 @@ export const TOOLS: BetaToolUnion[] = [
     description: 'Add a household to-do (shared with the family), with an optional due date.',
     strict: true,
     input_schema: { type: 'object', properties: { title: str, due_date: { type: ['string', 'null'], description: 'YYYY-MM-DD or null' } }, required: ['title', 'due_date'], additionalProperties: false },
-  },
-  {
-    name: 'add_shopping',
-    description: 'Add items to the household shopping list.',
-    strict: true,
-    input_schema: { type: 'object', properties: { items: { type: 'array', items: str } }, required: ['items'], additionalProperties: false },
   },
   {
     name: 'log_expense',
@@ -346,13 +340,6 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       if (due === undefined) return fail('due_date must be YYYY-MM-DD or null');
       await rpc('hm_upsert', { p_token: token, p_table: 'hm_todos', p_rows: [{ id: uuid(), title, due_date: due, done: false, done_on: null, notes: '', created_at: nowIso }] });
       return { result: 'added', action: { kind: 'todo', label: `To-do: ${title}${due ? ` (due ${due})` : ''}` } };
-    }
-    case 'add_shopping': {
-      const names = (Array.isArray(input.items) ? input.items : []).map((n) => clip(n, 80)).filter(Boolean).slice(0, 30);
-      if (!names.length) return fail('no items');
-      const rows = names.map((n) => ({ id: uuid(), item_id: null, name: n, note: '', bucket: 'quick', status: 'needed', source: 'manual', created_at: nowIso }));
-      await rpc('hm_upsert', { p_token: token, p_table: 'hm_shopping', p_rows: rows });
-      return { result: 'added', action: { kind: 'shopping', label: `Shopping: ${names.join(', ')}` } };
     }
     case 'log_expense': {
       const amount = typeof input.amount === 'number' && input.amount > 0 && input.amount < 10_000_000 ? Math.round(input.amount * 100) / 100 : 0;

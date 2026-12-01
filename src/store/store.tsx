@@ -75,6 +75,9 @@ function applyChange(data: AppData, c: Change): AppData {
   return next;
 }
 
+// The shopping list and pantry were taken out of the app (2026-12-01), so the list no longer fills itself.
+const SHOPPING_SYNC = false;
+
 // Folds the shopping list sync into a change, against the state after it.
 function withShoppingSync(data: AppData, c: Change, now: Date): Change {
   const after = applyChange(data, c);
@@ -188,7 +191,7 @@ export function StoreProvider({ backend, initial, children }: { backend: Backend
       const now = new Date();
       const d = dataRef.current;
       let c = build(d, now);
-      if (syncList) c = withShoppingSync(d, c, now);
+      if (syncList && SHOPPING_SYNC) c = withShoppingSync(d, c, now);
       const next = applyChange(d, c);
       dataRef.current = next;
       setData(next);
