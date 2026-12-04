@@ -18,7 +18,7 @@ import { TodayView } from './components/TodayView';
 import { TodosView } from './components/TodosView';
 import { HabitsView } from './components/HabitsView';
 import { HomieView } from './components/HomieView';
-import { habitsOn } from './lib/habits';
+import { habitsLeft as countHabitsLeft, habitsOn } from './lib/habits';
 import { setTourPending, tourPending, WelcomeTour } from './components/WelcomeTour';
 import { ToastProvider } from './components/toast';
 import { inputCls, PrimaryButton, SecondaryButton, Segmented } from './components/ui';
@@ -236,7 +236,7 @@ function Shell() {
   const today = localDate();
   const dueUpkeep = store.data.upkeep.filter((t) => upkeepStatus(t, today) === 'overdue').length;
   const openDue = store.data.todos.filter((t) => !t.done && t.dueDate && t.dueDate <= today).length;
-  const habitsLeft = habitsOn(store.data.habits, store.data.habitLogs, today).filter((h) => !h.done).length;
+  const habitsLeft = countHabitsLeft(habitsOn(store.data.habits, store.data.habitLogs, today));
   const allTabs: { id: Tab; label: string; icon: typeof Settings; badge?: number; badgeCls?: string }[] = [
     { id: 'today', label: 'Today', icon: CalendarCheck },
     { id: 'food', label: 'Meals', icon: ChefHat },

@@ -4,6 +4,7 @@ import { addDays, friendlyDate, localDate, WEEKDAYS_SHORT } from '../lib/dates';
 import {
   dayAmount,
   doneRate,
+  habitsLeft,
   habitsOn,
   moveHabit,
   nextSortOrder,
@@ -77,7 +78,11 @@ export function HabitRow({ item, date, onOpen, onNote, grip }: { item: HabitToda
           <span className={`block truncate text-sm font-medium ${done ? 'text-stone-500' : 'text-stone-900'}`}>{h.name}</span>
           <span className="flex items-center gap-2 text-xs text-stone-500">
             {h.kind === 'count' && <span>{progressLabel(h, amount)}</span>}
-            {h.schedule === 'weekly' && <span>{weekDoneDays(h, store.data.habitLogs, date)} of {h.perWeek} this week</span>}
+            {h.schedule === 'weekly' && (
+              <span className={item.optional ? 'text-emerald-700' : undefined}>
+                {weekDoneDays(h, store.data.habitLogs, date)} of {h.perWeek} this week{item.optional ? ', goal met' : ''}
+              </span>
+            )}
             {s.count > 0 && (
               <span className="flex items-center gap-0.5 text-orange-600">
                 <Flame size={12} /> {streakLabel(s)}
@@ -118,7 +123,7 @@ export function HabitsCard({ onGo }: { onGo: () => void }) {
   const [open, setOpen] = useState<Habit | null>(null);
   const [noting, setNoting] = useState<Habit | null>(null);
   if (!items.length) return null;
-  const left = items.filter((i) => !i.done).length;
+  const left = habitsLeft(items);
   return (
     <section>
       <button onClick={onGo} className="mb-2 flex w-full items-center gap-2 text-left">

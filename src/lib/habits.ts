@@ -30,17 +30,30 @@ export function scheduledOn(h: Habit, date: string): boolean {
   return h.schedule !== 'days' || h.days.includes(parseLocalDate(date).getDay());
 }
 
-// Belongs on Today: scheduled for the day, or for "N times a week" not met yet (or done today).
+// Belongs on Today: scheduled for the day. "N times a week" is a minimum, so it shows
+// every day of the week, also after the goal is met (more is better).
 export function dueOn(h: Habit, logs: HabitLog[], date: string): boolean {
   if (h.archived) return false;
-  if (h.schedule === 'weekly') return weekDoneDays(h, logs, date, date) < h.perWeek || doneOn(h, logs, date);
+  if (h.schedule === 'weekly') return true;
   return scheduledOn(h, date);
+}
+
+// "N times a week" with the week's goal already met on other days: still shown and
+// can be ticked, but it no longer counts as left to do today.
+export function weekGoalMet(h: Habit, logs: HabitLog[], date: string): boolean {
+  return h.schedule === 'weekly' && weekDoneDays(h, logs, date, date) >= h.perWeek;
 }
 
 export interface HabitToday {
   habit: Habit;
   amount: number;
   done: boolean;
+  optional?: boolean; // week goal met already: extra sessions are a bonus
+}
+
+// Habits still to do today (for the "N to go" count and the tab badge).
+export function habitsLeft(items: HabitToday[]): number {
+  return items.filter((i) => !i.done && !i.optional).length;
 }
 
 // The owner's order: dragged position first, then when they were made.
@@ -54,7 +67,7 @@ export function habitsOn(habits: Habit[], logs: HabitLog[], date: string): Habit
     .filter((h) => dueOn(h, logs, date))
     .map((h) => {
       const amount = dayAmount(logs, h.id, date);
-      return { habit: h, amount, done: amount >= h.target };
+      return { habit: h, amount, done: amount >= h.target, optional: weekGoalMet(h, logs, date) };
     });
 }
 

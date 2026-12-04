@@ -5,6 +5,7 @@ import {
   dayAmount,
   doneRate,
   dueOn,
+  habitsLeft,
   habitsOn,
   moveHabit,
   nextSortOrder,
@@ -52,14 +53,21 @@ describe('habits', () => {
     expect([daily, mwf, tth, archived].filter((x) => dueOn(x, [], today)).map((x) => x.id)).toEqual(['d', 'm']);
   });
 
-  it('keeps a weekly habit on Today until the week goal is met', () => {
+  it('keeps a weekly habit on Today after the week goal is met, as a bonus', () => {
     const gym = h({ id: 'g', schedule: 'weekly', perWeek: 2 });
     expect(dueOn(gym, [log('g', '2026-11-23')], today)).toBe(true);
+    expect(habitsLeft(habitsOn([gym], [log('g', '2026-11-23')], today))).toBe(1);
     const met = [log('g', '2026-11-23'), log('g', '2026-11-24')];
     expect(weekDoneDays(gym, met, today)).toBe(2);
-    expect(dueOn(gym, met, today)).toBe(false);
-    // Done today and that met the goal: still shown, ticked.
-    expect(dueOn(gym, [log('g', '2026-11-23'), log('g', today)], today)).toBe(true);
+    expect(dueOn(gym, met, today)).toBe(true);
+    const [item] = habitsOn([gym], met, today);
+    expect(item.optional).toBe(true);
+    expect(habitsLeft([item])).toBe(0);
+    // A third session still counts and keeps the week's streak.
+    const extra = [...met, log('g', today)];
+    expect(weekDoneDays(gym, extra, today)).toBe(3);
+    expect(habitsOn([gym], extra, today)[0].done).toBe(true);
+    expect(streak(gym, extra, today).count).toBe(1);
   });
 
   it('lists today in the saved order and does not move ticked ones', () => {
