@@ -32,7 +32,9 @@ upkeep task, plan, document, help day off, bug/idea ("Meal" jumps to Meals).
   "Habits" block and "+ > Log a habit"; notes per log (workout details, PRs); streaks and a 5-week grid.
   Order is `sort_order` (drag the grip, `SortableList` in Sortable.tsx); ticking never moves a row.
   Reminder hours per habit go out with the hourly push cron (`hm_push_habits`), only if not done yet.
-- **To-do**: tasks with an optional due date (`hm_todos`). Open ones due within a week (or overdue) show in Today's "To do" list; due dates show as markers in the Plans calendar (day sheet ticks them off).
+- **To-do**: tasks with an optional due date and project (`hm_todos`, chips per project). Personal (0034): `owner_id` is the creator,
+  `shared` lets the household see and tick it (only the owner changes sharing or deletes); older rows without an owner stay
+  household to-dos. `hm_load`, `hm_upsert`, `hm_version` and Homie's context/lookup apply this. Open ones due within a week (or overdue) show in Today's "To do" list; due dates show as markers in the Plans calendar (day sheet ticks them off).
 - **Settings** (gear on Today): grouped Your home / Tabs / Today screen (show, hide, reorder blocks; stored in household settings: `disabledModules`, `todayOrder`, `todayHidden`) / Food & meals / Family / App
   (notifications, feedback, sign out). Feedback icon on Today shows a badge when Claude replied.
 
@@ -65,6 +67,9 @@ upkeep task, plan, document, help day off, bug/idea ("Meal" jumps to Meals).
   (`hm_homie_gate`) except unlock / lock / scout_view / save_find / notify until unlocked by `unlock` with the PIN
   (5 wrong an hour = locked) or by the app's "Unlock and open Claude" (`hm_homie_unlock_app`, refuses the
   connector key). Open for 20 minutes after the last use. The scout only uses scout_view, save_find, notify.
+  Edits (0034): the connector can change almost anything the app can: edit_item (own facts/notes/reminders/busy days),
+  edit_record / delete_record (todos, plans, own expenses, upkeep, bills, habit logs; allowed fields in `src/lib/homieEdit.ts`,
+  full row read with `hm_homie_get` then saved with hm_upsert), upkeep_done, remove_plan_tasks; add_todo takes project/shared.
   Home screen shortcut (0031): `hm_homie_unlock_key_make` (app only) gives a separate unlock key (sha256 stored);
   an iPhone Shortcut calls `GET /api/homie/unlock?k=` (Worker -> `hm_homie_unlock_with_key`, unlock only) then opens Claude.
 

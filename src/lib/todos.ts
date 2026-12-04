@@ -1,4 +1,4 @@
-import type { Todo } from '../types';
+import type { Person, Todo } from '../types';
 import { dateDiff, friendlyDate } from './dates';
 
 export type TodoStatus = 'overdue' | 'today' | 'soon' | 'later' | 'none';
@@ -37,4 +37,38 @@ export function todoDueLabel(t: Todo, today: string): string {
 
 export function setTodoDone(t: Todo, done: boolean, today: string): Todo {
   return { ...t, done, doneOn: done ? today : null };
+}
+
+// ---------- whose it is, sharing and projects ----------
+
+// The owner (or anyone, for an older household to-do) decides on sharing and can delete it.
+export function ownsTodo(t: Todo, me: string | undefined): boolean {
+  return !t.ownerId || !me || t.ownerId === me;
+}
+
+// Short label for the row: "Only me", "Shared", "Household" or the owner's name.
+export function todoWho(t: Todo, me: string | undefined, people: Person[] = []): string {
+  if (!t.ownerId) return 'Household';
+  if (me && t.ownerId !== me) return people.find((p) => p.id === t.ownerId)?.name ?? 'Family';
+  return t.shared ? 'Shared' : 'Only me';
+}
+
+export function cleanProject(p: string | undefined): string {
+  return (p ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+}
+
+// Projects in use, A-Z (ignoring case), for the filter chips and the picker.
+export function todoProjects(todos: Todo[]): string[] {
+  const seen = new Map<string, string>();
+  for (const t of todos) {
+    const p = cleanProject(t.project);
+    if (p && !seen.has(p.toLowerCase())) seen.set(p.toLowerCase(), p);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+}
+
+// Filter: null = all, '' = no project, else that project (ignoring case).
+export function inProject(t: Todo, project: string | null): boolean {
+  if (project === null) return true;
+  return cleanProject(t.project).toLowerCase() === project.toLowerCase();
 }

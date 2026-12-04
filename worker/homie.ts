@@ -8,6 +8,9 @@ import type { BetaMessageParam, BetaTextBlockParam, BetaToolUnion, BetaContentBl
 import { DEFAULT_EXPENSE_CATEGORIES } from '../src/types';
 import { buildBrief, cleanInterests, cleanSettingsPatch, friendlyWhen, homieSettings, isDate, localToday, localToUtc, type BriefContext, type HomieAction, type HomieChatLine, type HomieSettings } from '../src/lib/homie';
 
+import { applyEdit, cleanEdit, DB_TABLE, describeEdit, EDIT_TABLES, EDITABLE, rowName, type EditTable } from '../src/lib/homieEdit';
+import { markDone } from '../src/lib/upkeep';
+import type { UpkeepTask } from '../src/types';
 import { addDays, cleanWorkout, plannedType, todaySession, weekStrip, type Workout } from '../src/lib/training';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -32,7 +35,7 @@ export interface HomieContext {
 // ---------- prompt ----------
 
 // Kept identical across requests so it can be cached; everything that changes goes in the context block.
-export const SYSTEM = `You are the personal assistant inside HomeManager, a phone app. Your name and tone are in the settings below. You talk with one person, the owner of this account. Your own notes (facts, notes, reminders, busy days) are private to them. The "home" data (habits, to-dos, bills, plans) is shared with their family.
+export const SYSTEM = `You are the personal assistant inside HomeManager, a phone app. Your name and tone are in the settings below. You talk with one person, the owner of this account. Your own notes (facts, notes, reminders, busy days) are private to them. The "home" data (habits, bills, plans, household and shared to-dos) is shared with their family; to-dos marked "mine" are private to them.
 
 How to reply
 - Replies are read on a phone, often in traffic, or spoken aloud by Siri. Keep them short: one to three sentences unless they ask for more. Plain text. Short "- " lines are fine for lists. No headings, tables or emoji strings.
@@ -45,8 +48,9 @@ Filing what they tell you (use the tools)
 - Lasting facts about their life (people, birthdays, preferences, goals, health, sizes, routines): remember. Check the known facts first and don't save duplicates; if a fact changed, forget the old one and remember the new one.
 - Ideas, thoughts, journal entries, things to think about: save_note.
 - A day that will be heavy or busy at work: mark_busy. They don't want work details stored: save only that the day is busy and roughly why ("release day, late"), nothing confidential.
-- Household tasks without a precise time: add_todo. Money they spent: log_expense. A habit they did (match the habit by name in home.habits and use its id): log_habit.
+- Tasks without a precise time: add_todo (private to them unless they say to share it with the family; project for groups like "Ramsontech"). Money they spent: log_expense. A habit they did (match the habit by name in home.habits and use its id): log_habit.
 - Changes to their routine or your settings (wake time, office days, tone, briefs): update_settings.
+- Changing or removing things: edit_item / forget for their own facts, notes, reminders and busy days; edit_record / delete_record for to-dos, plans, expenses, upkeep, bills and habit logs (ids from home or lookup). Delete only when they clearly ask.
 - Don't file small talk. One message can need several tools. After filing, confirm briefly what you saved.
 
 About them
@@ -115,9 +119,42 @@ export const TOOLS: BetaToolUnion[] = [
   },
   {
     name: 'add_todo',
-    description: 'Add a household to-do (shared with the family), with an optional due date.',
+    description: 'Add a to-do with an optional due date. Private to them unless shared is true (then the family sees and can tick it). project groups it, e.g. "Ramsontech" (null for none).',
     strict: true,
-    input_schema: { type: 'object', properties: { title: str, due_date: { type: ['string', 'null'], description: 'YYYY-MM-DD or null' } }, required: ['title', 'due_date'], additionalProperties: false },
+    input_schema: {
+      type: 'object',
+      properties: { title: str, due_date: { type: ['string', 'null'], description: 'YYYY-MM-DD or null' }, project: nstr, shared: { type: 'boolean' }, notes: nstr },
+      required: ['title', 'due_date', 'project', 'shared', 'notes'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'edit_item',
+    description: 'Change one of their own facts, notes, reminders or busy days (id from items or lookup my_history). null keeps a value. at: local YYYY-MM-DDTHH:MM for a reminder (it is sent again at the new time); day: YYYY-MM-DD for a busy day.',
+    strict: true,
+    input_schema: { type: 'object', properties: { id: str, text: nstr, at: nstr, day: nstr }, required: ['id', 'text', 'at', 'day'], additionalProperties: false },
+  },
+  {
+    name: 'edit_record',
+    description: `Change a to-do, plan, expense (their own), upkeep task, bill or habit log by id (ids from home.todos, home.plans or lookup). fields holds only what changes, snake_case. Allowed: ${EDIT_TABLES.map((t) => `${t}: ${Object.keys(EDITABLE[t]).join(', ')}`).join('; ')}. Dates YYYY-MM-DD ("none" clears an optional date), plan time HH:MM. For to-dos: done true ticks it, shared true shares it with the family (only for their own).`,
+    input_schema: {
+      type: 'object',
+      properties: { what: { type: 'string', enum: EDIT_TABLES }, id: str, fields: { type: 'object', additionalProperties: true } },
+      required: ['what', 'id', 'fields'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'delete_record',
+    description: 'Delete a to-do, plan, expense (their own), upkeep task, bill or habit log by id. Only when they clearly ask; say what was deleted. Others\' shared to-dos can only be deleted by their owner.',
+    strict: true,
+    input_schema: { type: 'object', properties: { what: { type: 'string', enum: EDIT_TABLES }, id: str }, required: ['what', 'id'], additionalProperties: false },
+  },
+  {
+    name: 'upkeep_done',
+    description: "Mark an upkeep task done today (id from lookup 'upkeep'). For renewals, new_due is the next expiry date (YYYY-MM-DD) or null for a year from now.",
+    strict: true,
+    input_schema: { type: 'object', properties: { id: str, new_due: nstr }, required: ['id', 'new_due'], additionalProperties: false },
   },
   {
     name: 'log_expense',
@@ -165,7 +202,7 @@ export const TOOLS: BetaToolUnion[] = [
   {
     name: 'lookup',
     description:
-      'Read more of their data. plans: trips and events with checklists (ids for add_plan_tasks / tick_plan_tasks). todos: household to-dos with ids. upkeep, bills, documents (titles and expiry). habit_logs: what was logged when, with notes (workouts, PRs). expenses: their own spending with totals by category. workouts: their own training log (sessions, knee pain 0-10, notes). my_history: everything they asked you to keep, including done reminders and scout finds. from/to are YYYY-MM-DD or null; search filters by name or text.',
+      'Read more of their data, with ids for edit_record / delete_record. plans: trips and events with checklists (ids for add_plan_tasks / tick_plan_tasks / remove_plan_tasks). todos: their own, shared and household to-dos with project and who (search matches title, project or notes). upkeep, bills, documents (titles and expiry). habit_logs: what was logged when, with notes (workouts, PRs). expenses: their own spending with totals by category. workouts: their own training log (sessions, knee pain 0-10, notes). my_history: everything they asked you to keep, including done reminders and scout finds. from/to are YYYY-MM-DD or null; search filters by name or text.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -218,8 +255,14 @@ export const TOOLS: BetaToolUnion[] = [
     input_schema: { type: 'object', properties: { plan_id: str, task_ids: { type: 'array', items: str } }, required: ['plan_id', 'task_ids'], additionalProperties: false },
   },
   {
+    name: 'remove_plan_tasks',
+    description: "Remove checklist items from a plan (ids from lookup 'plans').",
+    strict: true,
+    input_schema: { type: 'object', properties: { plan_id: str, task_ids: { type: 'array', items: str } }, required: ['plan_id', 'task_ids'], additionalProperties: false },
+  },
+  {
     name: 'complete_todo',
-    description: "Mark a household to-do done (id from lookup 'todos').",
+    description: "Mark a to-do done (id from home.todos or lookup 'todos').",
     strict: true,
     input_schema: { type: 'object', properties: { id: str }, required: ['id'], additionalProperties: false },
   },
@@ -338,8 +381,70 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       if (!title) return fail('title is empty');
       const due = input.due_date == null ? null : isDate(input.due_date) ? input.due_date : undefined;
       if (due === undefined) return fail('due_date must be YYYY-MM-DD or null');
-      await rpc('hm_upsert', { p_token: token, p_table: 'hm_todos', p_rows: [{ id: uuid(), title, due_date: due, done: false, done_on: null, notes: '', created_at: nowIso }] });
-      return { result: 'added', action: { kind: 'todo', label: `To-do: ${title}${due ? ` (due ${due})` : ''}` } };
+      const project = clip(input.project, 40);
+      const shared = input.shared === true;
+      const id = uuid();
+      await rpc('hm_upsert', { p_token: token, p_table: 'hm_todos', p_rows: [{ id, title, due_date: due, done: false, done_on: null, notes: clip(input.notes, 4000), project, shared, created_at: nowIso }] });
+      return { result: `added, id ${id}`, action: { kind: 'todo', label: `To-do${project ? ` (${project})` : ''}: ${title}${due ? `, due ${due}` : ''}${shared ? ', shared' : ''}` } };
+    }
+    case 'edit_item': {
+      if (!own(input.id)) return fail('no item with that id (use ids from items, or lookup my_history)');
+      const item = ctx.items.find((i) => i.id === input.id)!;
+      const patch: Record<string, unknown> = { id: item.id };
+      if (typeof input.text === 'string') {
+        const text = clip(input.text, 2000);
+        if (!text) return fail('text is empty');
+        patch.text = text;
+      }
+      if (input.at != null) {
+        if (item.kind !== 'reminder') return fail('only reminders have a time');
+        const at = typeof input.at === 'string' ? localToUtc(input.at, s.tzOffsetMin) : null;
+        if (!at) return fail('at must be local YYYY-MM-DDTHH:MM');
+        if (Date.parse(at) < Date.now() - 60_000) return fail('that time has already passed; pick a future time');
+        patch.at = at;
+        patch.done = false;
+      }
+      if (input.day != null) {
+        if (item.kind !== 'busy') return fail('only busy days have a day');
+        if (!isDate(input.day)) return fail('day must be YYYY-MM-DD');
+        patch.day = input.day;
+      }
+      if (Object.keys(patch).length === 1) return fail('nothing to change');
+      await saveItem(patch);
+      Object.assign(item, patch);
+      return { result: 'saved', action: { kind: item.kind === 'busy' ? 'busy' : item.kind === 'fact' ? 'fact' : item.kind === 'reminder' ? 'reminder' : 'note', label: `Changed: ${item.text}${patch.at ? ` (${friendlyWhen(patch.at as string, s.tzOffsetMin)})` : ''}`, itemId: item.id } };
+    }
+    case 'edit_record':
+    case 'delete_record': {
+      const what = input.what as EditTable;
+      if (!EDIT_TABLES.includes(what)) return fail(`what must be one of ${EDIT_TABLES.join(', ')}`);
+      if (typeof input.id !== 'string' || !UUID.test(input.id)) return fail('id must be an id from home or lookup');
+      const row = (await rpc('hm_homie_get', { p_token: token, p_table: DB_TABLE[what], p_id: input.id })) as Row | null;
+      if (!row) return fail(`no ${what} with that id that they can change; use lookup '${what}'`);
+      if (name === 'delete_record') {
+        if (what === 'todos' && row.owner_id) {
+          const mine = ((await rpc('hm_homie_lookup', { p_token: token, p_what: 'todos', p_from: '1900-01-01', p_to: null, p_search: null })) as Row[]).find((t) => t.id === row.id);
+          if (mine?.who !== 'mine') return fail('this to-do belongs to someone else; only they can delete it (they shared it, so it can be edited or ticked)');
+        }
+        await rpc('hm_delete', { p_token: token, p_table: DB_TABLE[what], p_ids: [row.id] });
+        return { result: 'deleted', action: { kind: 'forget', label: `Deleted: ${rowName(row)}` } };
+      }
+      const { patch, errors } = cleanEdit(what, input.fields);
+      if (errors.length) return fail(errors.join('; '));
+      const next = applyEdit(what, row, patch, today);
+      if (next.error) return fail(next.error);
+      await rpc('hm_upsert', { p_token: token, p_table: DB_TABLE[what], p_rows: [next.row] });
+      return { result: 'saved', action: { kind: what === 'expenses' ? 'expense' : what === 'habit_logs' ? 'habit' : 'todo', label: `${rowName(next.row)}: ${describeEdit(patch)}` } };
+    }
+    case 'upkeep_done': {
+      if (typeof input.id !== 'string' || !UUID.test(input.id)) return fail("id must be an id from lookup 'upkeep'");
+      const row = (await rpc('hm_homie_get', { p_token: token, p_table: 'hm_upkeep', p_id: input.id })) as Row | null;
+      if (!row) return fail("no upkeep task with that id; use lookup 'upkeep'");
+      if (input.new_due != null && !isDate(input.new_due)) return fail('new_due must be YYYY-MM-DD or null');
+      const task = { ...row, kind: row.kind, history: Array.isArray(row.history) ? row.history : [], dueDate: row.due_date ?? null } as unknown as UpkeepTask;
+      const done = markDone(task, today, (input.new_due as string | null) ?? undefined);
+      await rpc('hm_upsert', { p_token: token, p_table: 'hm_upkeep', p_rows: [{ ...row, last_done: done.lastDone, due_date: done.dueDate ?? null, history: done.history }] });
+      return { result: `done${done.dueDate && row.kind === 'renewal' ? `, next due ${done.dueDate}` : ''}`, action: { kind: 'todo', label: `Done: ${row.name}` } };
     }
     case 'log_expense': {
       const amount = typeof input.amount === 'number' && input.amount > 0 && input.amount < 10_000_000 ? Math.round(input.amount * 100) / 100 : 0;
@@ -399,6 +504,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       return { result: 'added', action: { kind: 'todo', label: `Plan: ${title} (${input.start_date}${end !== input.start_date ? ` to ${end}` : ''})${checklist.length ? `, ${checklist.length} checklist items` : ''}` } };
     }
     case 'add_plan_tasks':
+    case 'remove_plan_tasks':
     case 'tick_plan_tasks': {
       const plans = (await rpc('hm_homie_lookup', { p_token: token, p_what: 'plans', p_from: '1900-01-01', p_to: null, p_search: null })) as Row[];
       const plan = plans.find((p) => p.id === input.plan_id);
@@ -411,6 +517,12 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
         if (!add.length) return fail('no tasks');
         checklist = [...list, ...add];
         label = `${plan.title}: added ${add.map((t) => t.text).join(', ')}`;
+      } else if (name === 'remove_plan_tasks') {
+        const ids = new Set(Array.isArray(input.task_ids) ? (input.task_ids as string[]) : []);
+        const hit = list.filter((t) => ids.has(t.id));
+        if (!hit.length) return fail('none of those task ids are on this plan');
+        checklist = list.filter((t) => !ids.has(t.id));
+        label = `${plan.title}: removed ${hit.map((t) => t.text).join(', ')}`;
       } else {
         const ids = new Set(Array.isArray(input.task_ids) ? (input.task_ids as string[]) : []);
         const hit = list.filter((t) => ids.has(t.id));
@@ -425,7 +537,8 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       const todos = (await rpc('hm_homie_lookup', { p_token: token, p_what: 'todos', p_from: null, p_to: null, p_search: null })) as Row[];
       const todo = todos.find((t) => t.id === input.id);
       if (!todo) return fail("no to-do with that id; use lookup 'todos'");
-      await rpc('hm_upsert', { p_token: token, p_table: 'hm_todos', p_rows: [{ ...todo, done: true, done_on: today }] });
+      const { who: _who, ...rest } = todo;
+      await rpc('hm_upsert', { p_token: token, p_table: 'hm_todos', p_rows: [{ ...rest, done: true, done_on: today }] });
       return { result: 'done', action: { kind: 'todo', label: `Done: ${todo.title}` } };
     }
     case 'update_interests': {

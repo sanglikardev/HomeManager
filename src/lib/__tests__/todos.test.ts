@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Todo } from '../../types';
-import { openTodos, setTodoDone, todoDueLabel, todosForToday, todosOn, todoStatus } from '../todos';
+import { cleanProject, inProject, openTodos, ownsTodo, setTodoDone, todoDueLabel, todoProjects, todosForToday, todosOn, todoStatus, todoWho } from '../todos';
 
 const t = (id: string, dueDate: string | null, done = false): Todo => ({ id, title: id, dueDate, done, doneOn: done ? '2026-10-20' : null, notes: '', createdAt: `2026-10-0${id.length}` });
 const today = '2026-10-22';
@@ -48,5 +48,25 @@ describe('calendar', () => {
     const counts = entryCountsByDay([], 2026, 9, [t('a', '2026-10-22'), t('b', '2026-10-22'), t('c', '2026-10-23', true)]);
     expect(counts.get('2026-10-22')).toBe(2);
     expect(counts.has('2026-10-23')).toBe(false);
+  });
+
+  it('knows whose a to-do is and who may change sharing', () => {
+    const people = [{ id: 'me', name: 'shubham', shared: false }, { id: 'n', name: 'namya', shared: false }];
+    const legacy = t('a', null);
+    const mine = { ...t('b', null), ownerId: 'me', shared: false };
+    const mineShared = { ...mine, shared: true };
+    const hers = { ...t('c', null), ownerId: 'n', shared: true };
+    expect([legacy, mine, mineShared, hers].map((x) => todoWho(x, 'me', people))).toEqual(['Household', 'Only me', 'Shared', 'namya']);
+    expect([legacy, mine, hers].map((x) => ownsTodo(x, 'me'))).toEqual([true, true, false]);
+    expect(ownsTodo(hers, undefined)).toBe(true); // this-device mode has no accounts
+  });
+
+  it('groups by project', () => {
+    const list = [{ ...t('a', null), project: ' Ramsontech ' }, { ...t('b', null), project: 'ramsontech' }, { ...t('c', null), project: 'Home' }, t('d', null)];
+    expect(todoProjects(list)).toEqual(['Home', 'Ramsontech']);
+    expect(list.filter((x) => inProject(x, 'Ramsontech')).map((x) => x.id)).toEqual(['a', 'b']);
+    expect(list.filter((x) => inProject(x, '')).map((x) => x.id)).toEqual(['d']);
+    expect(list.filter((x) => inProject(x, null))).toHaveLength(4);
+    expect(cleanProject('  Side   hustle ')).toBe('Side hustle');
   });
 });

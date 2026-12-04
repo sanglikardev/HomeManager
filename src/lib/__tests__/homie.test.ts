@@ -114,6 +114,65 @@ describe('homie tools', () => {
   });
 });
 
+describe('homie edits', () => {
+  const TODO = '33333333-3333-3333-3333-333333333333';
+  const todoRow = { id: TODO, title: 'Call bank', due_date: null, done: false, done_on: null, notes: '', project: '', shared: false, owner_id: 'acc-me', created_at: 'x' };
+  function rowRpc(row: Record<string, unknown> | null, who = 'mine') {
+    const calls: { fn: string; args: Record<string, unknown> }[] = [];
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      calls.push({ fn, args });
+      if (fn === 'hm_homie_get') return row;
+      if (fn === 'hm_homie_lookup') return row ? [{ ...row, who }] : [];
+      return fn === 'hm_homie_item_save' ? { id: 'new-id' } : null;
+    };
+    return { calls, rpc };
+  }
+
+  it('adds a private to-do with a project', async () => {
+    const { calls, rpc } = fakeRpc();
+    await runTool('add_todo', { title: 'Send quote', due_date: null, project: 'Ramsontech', shared: false, notes: null }, ctx(), 'tok', rpc);
+    expect((calls[0].args.p_rows as object[])[0]).toMatchObject({ title: 'Send quote', project: 'Ramsontech', shared: false });
+  });
+
+  it('edits a to-do: reads the full row, applies only allowed fields', async () => {
+    const { calls, rpc } = rowRpc(todoRow);
+    const out = await runTool('edit_record', { what: 'todos', id: TODO, fields: { title: 'Call HDFC', due_date: '2026-12-10', shared: true } }, ctx(), 'tok', rpc);
+    expect(out.error).toBeUndefined();
+    const saved = calls.find((c) => c.fn === 'hm_upsert')!;
+    expect(saved.args.p_table).toBe('hm_todos');
+    expect((saved.args.p_rows as object[])[0]).toEqual({ ...todoRow, title: 'Call HDFC', due_date: '2026-12-10', shared: true });
+    const bad = await runTool('edit_record', { what: 'todos', id: TODO, fields: { owner_id: 'someone' } }, ctx(), 'tok', rowRpc(todoRow).rpc);
+    expect(bad.error).toBe(true);
+    expect((await runTool('edit_record', { what: 'todos', id: TODO, fields: { title: 'x' } }, ctx(), 'tok', rowRpc(null).rpc)).error).toBe(true);
+  });
+
+  it("deletes its own to-do but not someone else's shared one", async () => {
+    const mine = rowRpc(todoRow);
+    expect((await runTool('delete_record', { what: 'todos', id: TODO }, ctx(), 'tok', mine.rpc)).error).toBeUndefined();
+    expect(mine.calls.at(-1)).toMatchObject({ fn: 'hm_delete', args: { p_table: 'hm_todos', p_ids: [TODO] } });
+    const hers = rowRpc({ ...todoRow, shared: true, owner_id: 'acc-n' }, 'namya');
+    expect((await runTool('delete_record', { what: 'todos', id: TODO }, ctx(), 'tok', hers.rpc)).error).toBe(true);
+    expect(hers.calls.some((c) => c.fn === 'hm_delete')).toBe(false);
+  });
+
+  it('edits its own notes and reminders', async () => {
+    const { calls, rpc } = fakeRpc();
+    await runTool('edit_item', { id: '11111111-1111-1111-1111-111111111111', text: 'Likes aisle seats', at: null, day: null }, ctx(), 'tok', rpc);
+    expect(calls[0].args.p_item).toEqual({ id: '11111111-1111-1111-1111-111111111111', text: 'Likes aisle seats' });
+    expect((await runTool('edit_item', { id: '11111111-1111-1111-1111-111111111111', text: null, at: '2099-01-01T10:00', day: null }, ctx(), 'tok', rpc)).error).toBe(true); // a fact has no time
+    expect((await runTool('edit_item', { id: '99999999-9999-9999-9999-999999999999', text: 'x', at: null, day: null }, ctx(), 'tok', rpc)).error).toBe(true);
+  });
+
+  it('marks upkeep done with history', async () => {
+    const UP = '44444444-4444-4444-4444-444444444444';
+    const { calls, rpc } = rowRpc({ id: UP, name: 'AC service', kind: 'recurring', interval_days: 90, last_done: '2026-08-01', due_date: null, history: ['2026-08-01'] });
+    await runTool('upkeep_done', { id: UP, new_due: null }, ctx(), 'tok', rpc);
+    const row = (calls.find((c) => c.fn === 'hm_upsert')!.args.p_rows as { last_done: string; history: string[] }[])[0];
+    expect(row.last_done).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(row.history).toEqual([row.last_done, '2026-08-01']);
+  });
+});
+
 describe('homie prompt', () => {
   it('starts history with the person and leaves chat out of the context block', () => {
     const msgs = historyMessages([

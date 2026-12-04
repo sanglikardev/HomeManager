@@ -353,6 +353,9 @@ export interface Todo {
   doneOn: string | null;
   notes: string;
   createdAt: string;
+  ownerId?: string | null; // who made it; none = an older household to-do everyone shares
+  shared?: boolean; // the owner shares it with the household (others can see and tick it)
+  project?: string; // optional group, e.g. "Ramsontech"
 }
 
 // ---------- habits ----------
